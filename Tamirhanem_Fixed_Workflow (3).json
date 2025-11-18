@@ -1,0 +1,1164 @@
+{
+  "name": "Tamirhanem Complete AI Assistant - All-in-One",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tamirhanem",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10e45eef-589c-4054-b8c5-16695dffb14e",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        400
+      ],
+      "webhookId": "tamirhanem-ai"
+    },
+    {
+      "parameters": {
+        "jsCode": "// BAILEYS FORMAT PARSER - Convert 905494521660@s.whatsapp.net â†’ 5494521660\nconst items = $input.all();\nlet rawData = items[0].json;\n\n// DEBUG: Log incoming data\nconsole.log('RAW INPUT:', JSON.stringify(rawData, null, 2));\n\n// Try multiple nested structures\nlet body = rawData;\n\n// Check if there's a body property\nif (rawData.body) {\n  body = rawData.body;\n  // Check if body.body exists (nested)\n  if (body.body && typeof body.body === 'object') {\n    body = body.body;\n  }\n}\n\n// DEBUG: Log extracted body\nconsole.log('EXTRACTED BODY:', JSON.stringify(body, null, 2));\n\nlet parsedData = {\n  from: '',\n  fromFormatted: '',\n  text: '',\n  media: [],\n  location: null,\n  hasMedia: false,\n  hasLocation: false,\n  mediaType: 'text',\n  timestamp: new Date().toISOString(),\n  rawBody: body\n};\n\n// Extract phone number from Baileys formats\nlet phoneNumber = '';\nif (body?.from && body.from.includes('@')) phoneNumber = body.from;\nelse if (body?.key?.remoteJid) phoneNumber = body.key.remoteJid;\nelse if (body?.phone) phoneNumber = body.phone;\nelse if (body?.remoteJid) phoneNumber = body.remoteJid;\n\n// DEBUG: Log phone number\nconsole.log('FOUND PHONE:', phoneNumber);\n\n// Clean: 905494521660@s.whatsapp.net â†’ 5494521660\nif (phoneNumber) {\n  phoneNumber = phoneNumber.replace(/@s\\.whatsapp\\.net/g, '').replace(/@c\\.us/g, '').replace(/@g\\.us/g, '');\n  if (phoneNumber.startsWith('90')) phoneNumber = phoneNumber.substring(2);\n  const cleanNumber = phoneNumber.replace(/\\D/g, '');\n  parsedData.from = cleanNumber;\n  parsedData.fromFormatted = cleanNumber + '@s.whatsapp.net';\n}\n\n// Extract text - Check multiple possible locations\nlet messageText = '';\nif (body?.text) messageText = body.text;\nelse if (body?.message && typeof body.message === 'string') messageText = body.message;\nelse if (body?.message?.conversation) messageText = body.message.conversation;\nelse if (body?.message?.extendedTextMessage?.text) messageText = body.message.extendedTextMessage.text;\nelse if (body?.message?.imageMessage?.caption) messageText = body.message.imageMessage.caption;\nelse if (body?.message?.videoMessage?.caption) messageText = body.message.videoMessage.caption;\nparsedData.text = messageText;\n\n// DEBUG: Log text\nconsole.log('FOUND TEXT:', messageText);\n\n// Extract location\nif (body?.message?.locationMessage) {\n  const loc = body.message.locationMessage;\n  parsedData.location = {latitude: loc.degreesLatitude, longitude: loc.degreesLongitude, name: loc.name || null, address: loc.address || null};\n  parsedData.hasLocation = true;\n  parsedData.mediaType = 'location';\n}\n\n// Extract image\nif (body?.message?.imageMessage) {\n  const img = body.message.imageMessage;\n  parsedData.media.push({type: 'image', mimeType: img.mimetype || 'image/jpeg', url: img.url || null, caption: img.caption || '', base64: img.base64 || null});\n  parsedData.hasMedia = true;\n  parsedData.mediaType = 'image';\n}\n\n// Extract audio\nif (body?.message?.audioMessage) {\n  const audio = body.message.audioMessage;\n  parsedData.media.push({type: 'audio', mimeType: audio.mimetype || 'audio/ogg', url: audio.url || null, duration: audio.seconds || 0});\n  parsedData.hasMedia = true;\n  parsedData.mediaType = 'audio';\n}\n\n// Extract video\nif (body?.message?.videoMessage) {\n  const video = body.message.videoMessage;\n  parsedData.media.push({type: 'video', mimeType: video.mimetype || 'video/mp4', url: video.url || null, caption: video.caption || ''});\n  parsedData.hasMedia = true;\n  parsedData.mediaType = 'video';\n}\n\n// DEBUG: Log final output\nconsole.log('PARSED OUTPUT:', JSON.stringify(parsedData, null, 2));\n\nreturn parsedData;"
+      },
+      "id": "9b2c5487-d7a8-4950-86a6-d76f897abf4d",
+      "name": "Parse Baileys Format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/users?filters[phone][$containsi]={{$json.from}}&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4102d12c-f337-460f-924a-8dd5c3ec5872",
+      "name": "Fetch User",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -64,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/vehicles?filters[user][id][$eq]={{$items('Fetch User')[0].json.id}}&sort[0]=createdAt:desc&pagination[limit]=1&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1ff2698d-a6a6-487c-bf65-540d7b8c235e",
+      "name": "Fetch Vehicle",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        208,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/appointments?filters[user][id][$eq]={{$items('Fetch User')[0].json.id}}&sort[0]=createdAt:desc&pagination[limit]=3&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b88f5f86-d446-4cc2-8c43-5ba71736c392",
+      "name": "Fetch Appointments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        208,
+        288
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/fault-records?filters[users_permissions_user][id][$eq]={{$items('Fetch User')[0].json.id}}&sort[0]=createdAt:desc&pagination[limit]=5&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e3749478-9ad3-4cc9-a6d4-e95cd23b9c88",
+      "name": "Fetch Faults",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        192,
+        480
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/cart-items?filters[user][id][$eq]={{$items('Fetch User')[0].json.id}}&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2977dae4-efa2-4a3d-8ba2-c0e35741dba9",
+      "name": "Fetch Cart",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        192,
+        624
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/favorites?filters[user][id][$eq]={{$items('Fetch User')[0].json.id}}&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "91c00964-7cde-4b2c-9691-aecfca1e52a1",
+      "name": "Fetch Favorites",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        192,
+        752
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// MERGE FULL CONTEXT FOR MCP SERVER - FIXED TO MERGE ALL INPUTS\n// Get ALL inputs from different fetch nodes\nconst allInputs = $input.all();\n\n// Get Parse Baileys Format data\nlet parseData;\ntry {\n  parseData = $items('Parse Baileys Format')[0].json;\n} catch (e) {\n  console.error('Could not get Parse Baileys Format data');\n  parseData = { from: '', text: '', mediaType: 'text' };\n}\n\nconsole.log('ALL INPUTS COUNT:', allInputs.length);\nconsole.log('PARSE DATA:', JSON.stringify(parseData, null, 2));\n\n// Helper: Extract array from multiple possible formats\nfunction extractArray(data) {\n  if (!data) return [];\n  if (Array.isArray(data)) return data;\n  if (data.data && Array.isArray(data.data)) return data.data;\n  if (typeof data === 'object' && data.id) return [data];\n  return [];\n}\n\n// Merge all inputs into a single object\nlet mergedData = {};\nfor (const input of allInputs) {\n  Object.assign(mergedData, input.json);\n}\n\nconsole.log('MERGED DATA KEYS:', Object.keys(mergedData));\n\n// Now extract data from merged object or try to get from named nodes\nfunction safeGetNodeData(nodeName) {\n  try {\n    const items = $items(nodeName);\n    if (items && items.length > 0 && items[0].json) {\n      return items[0].json;\n    }\n  } catch (e) {\n    return null;\n  }\n  return null;\n}\n\nconst userData = safeGetNodeData('Fetch User');\nconst vehicleData = safeGetNodeData('Fetch Vehicle');\nconst appointmentData = safeGetNodeData('Fetch Appointments');\nconst faultData = safeGetNodeData('Fetch Faults');\nconst cartData = safeGetNodeData('Fetch Cart');\nconst favoritesData = safeGetNodeData('Fetch Favorites');\n\n// Parse user\nlet user = null;\nconst userArray = extractArray(userData);\nif (userArray.length > 0) {\n  const u = userArray[0];\n  user = {\n    id: u.id, \n    username: u.username, \n    phone: u.phone, \n    name: u.name || '', \n    surname: u.surname || '', \n    fullName: `${u.name || ''} ${u.surname || ''}`.trim() || u.username, \n    email: u.email,\n    address: u.adress || u.address,\n    birthDate: u.birthDate,\n    gender: u.gender\n  };\n}\n\n// Parse vehicle\nlet vehicle = null;\nconst vehicleArray = extractArray(vehicleData);\nif (vehicleArray.length > 0) {\n  const vData = vehicleArray[0];\n  const v = vData.attributes || vData;\n  vehicle = {\n    id: vData.id, \n    brand: v.brand, \n    model: v.model, \n    plate: v.plate, \n    year: v.year, \n    mileage: parseInt(v.mileage) || 0, \n    fuelType: v.fuelType, \n    inspectionDate: v.inspection_date, \n    lastMaintenanceMileage: parseInt(v.last_maintenance_mileage) || 0\n  };\n}\n\n// Parse appointments\nlet appointments = [];\nconst appointmentArray = extractArray(appointmentData);\nif (appointmentArray.length > 0) {\n  appointments = appointmentArray.slice(0, 3).map(aData => {\n    const a = aData.attributes || aData;\n    return {\n      id: aData.id, \n      status: a.status, \n      date: a.preferredDateTime, \n      faultDescription: a.faultDescription, \n      isUrgent: a.isUrgent, \n      service: a.service?.data?.attributes?.name || a.service?.name || 'Bilinmiyor'\n    };\n  });\n}\n\n// Parse faults\nlet faults = [];\nconst faultArray = extractArray(faultData);\nif (faultArray.length > 0) {\n  faults = faultArray.slice(0, 5).map(fData => {\n    const f = fData.attributes || fData;\n    return {\n      id: fData.id, \n      fault: f.fault, \n      faultInfo: f.faultinfo, \n      isComplete: f.is_complate || false, \n      date: f.createdAt || fData.createdAt\n    };\n  });\n}\n\n// Parse cart\nlet cart = [];\nconst cartArray = extractArray(cartData);\nif (cartArray.length > 0) {\n  cart = cartArray.map(cData => {\n    const c = cData.attributes || cData;\n    return {\n      id: cData.id, \n      quantity: c.quantity, \n      productName: c.product?.data?.attributes?.name || c.productName || 'Ürün', \n      price: c.product?.data?.attributes?.price || c.price || 0\n    };\n  });\n}\n\n// Parse favorites\nlet favorites = [];\nconst favArray = extractArray(favoritesData);\nif (favArray.length > 0) {\n  favorites = favArray.map(fData => {\n    const f = fData.attributes || fData;\n    return {\n      id: fData.id, \n      serviceName: f.service?.data?.attributes?.name || 'Servis'\n    };\n  });\n}\n\n// Intent detection\nconst text = (parseData.text || '').toLowerCase();\nlet intent = 'general';\nif (text.includes('ürün ara') || text.includes('ürün bul') || text.includes('yedek parça')) intent = 'product_search';\nelse if (text.includes('sipariş ver') || text.includes('sipariş')) intent = 'order';\nelse if (parseData.mediaType === 'image') intent = 'image_analysis';\n\nconst result = {\n  phoneNumber: parseData.from,\n  fromFormatted: parseData.fromFormatted,\n  messageText: parseData.text,\n  messageType: parseData.mediaType,\n  hasMedia: parseData.hasMedia,\n  hasLocation: parseData.hasLocation,\n  timestamp: parseData.timestamp,\n  intent: intent,\n  user: user,\n  hasUser: user !== null,\n  userName: user?.fullName || 'Müşteri',\n  userId: user?.id,\n  vehicle: vehicle,\n  hasVehicle: vehicle !== null,\n  wallet: null,\n  hasWallet: false,\n  appointments: appointments,\n  hasAppointments: appointments.length > 0,\n  faults: faults,\n  hasFaults: faults.length > 0,\n  cart: cart,\n  hasCart: cart.length > 0,\n  favorites: favorites,\n  hasFavorites: favorites.length > 0,\n  media: parseData.media,\n  location: parseData.location\n};\n\nconsole.log('FINAL MERGED RESULT:', JSON.stringify(result, null, 2));\n\n// CRITICAL: Return as array with single item to produce only ONE output\nreturn [result];"
+      },
+      "id": "cf71b751-3970-4692-be6a-d18bf21a3682",
+      "name": "Merge Full Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.intent}}",
+                    "rightValue": "product_search",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1b3d0076-52c9-40d7-b039-c1f789f32caa"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "product_search"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.intent}}",
+                    "rightValue": "order",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e128a4fa-259f-486f-aa79-057b74289831"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "order"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.intent}}",
+                    "rightValue": "image_analysis",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "7f94fa1a-d9f8-4cf8-94f0-22e8c1df54b0"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "image_analysis"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "19f785d7-5356-4ffb-8b1d-534e3bfdff8f",
+      "name": "Intent Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        816,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// PRODUCT SEARCH HANDLER\nconst data = $input.item.json;\nconst query = data.messageText.toLowerCase();\n\n// Extract product name\nlet productName = query.replace('Ã¼rÃ¼n ara', '').replace('Ã¼rÃ¼n bul', '').replace('yedek parÃ§a', '').trim();\n\n// Normalize\nconst keywords = {'motor yaÄŸÄ±': 'motor yagi', 'yaÄŸ': 'motor yagi', 'filtre': 'filtre', 'fren': 'fren diski', 'akÃ¼': 'aku', 'lastik': 'lastik'};\nfor (const [key, value] of Object.entries(keywords)) {\n  if (productName.includes(key)) {\n    productName = value;\n    break;\n  }\n}\n\nreturn {...data, productQuery: productName};"
+      },
+      "id": "7c92ed9c-ecae-441e-8e99-66a76d054dd3",
+      "name": "Product Search Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.tamirhanem.net/api/products?filters[name][$containsi]={{$json.productQuery}}&populate=*",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "733603fe-9bf3-4377-b29b-3127e8f3acaa",
+      "name": "Search Strapi Products",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1296,
+        208
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.data?.length || 0}}",
+              "rightValue": "0",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "38765005-0321-43ee-b134-de25d2dd683f",
+      "name": "Product Found in Strapi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// FORMAT STRAPI PRODUCTS\nconst products = $input.item.json.data;\nconst queryData = $items('Product Search Handler')[0].json;\n\nlet response = `ðŸ” StoklarÄ±mÄ±zda Bulunan ÃœrÃ¼nler\\nâ”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\\n\\n`;\n\nproducts.slice(0, 5).forEach((product, idx) => {\n  const attrs = product.attributes || product;\n  response += `${idx + 1}ï¸âƒ£ ${attrs.name}\\n   Fiyat: ${(attrs.price || 0).toLocaleString('tr-TR')} â‚º\\n   Stok: ${attrs.stock || 0} adet\\n\\n`;\n});\n\nresponse += `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\\nðŸ“¦ SipariÅŸ vermek iÃ§in: \"ilk Ã¼rÃ¼nÃ¼ 2 adet sipariÅŸ ver\"`;\n\nreturn {from: queryData.phoneNumber, fromFormatted: queryData.fromFormatted, response: response, products: products.map(p => ({id: p.id, name: p.attributes?.name || p.name, price: p.attributes?.price || p.price}))};"
+      },
+      "id": "f348fe4a-2de9-4df2-a832-91dd7006b658",
+      "name": "Format Strapi Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.0.250:7080/mcp",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"task\": \"market_research\",\n  \"query\": \"{{$items('Product Search Handler')[0].json.productQuery}} TÃ¼rkiye fiyat\",\n  \"vehicle\": {{$items('Product Search Handler')[0].json.hasVehicle ? JSON.stringify($items('Product Search Handler')[0].json.vehicle) : 'null'}}\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "e1fb274e-f326-48d5-9291-18f316dd8620",
+      "name": "AI Market Research (MCP)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1696,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// PARSE AI RESEARCH + ADD 10% MARGIN\nconst mcpResponse = $input.item.json;\nconst queryData = $items('Product Search Handler')[0].json;\n\nlet aiText = mcpResponse.response || mcpResponse.text || '';\nconst pricePattern = /(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{2})?)/g;\n\nlet products = [];\nconst lines = aiText.split('\\n');\nlet currentProduct = null;\n\nlines.forEach(line => {\n  if (/^\\d+\\./.test(line.trim())) {\n    if (currentProduct) products.push(currentProduct);\n    currentProduct = {name: line.replace(/^\\d+\\.\\s*/, '').trim(), price: 0, source: ''};\n  } else if (line.includes('Fiyat:') && currentProduct) {\n    const match = line.match(pricePattern);\n    if (match) currentProduct.price = parseFloat(match[0].replace(/\\./g, '').replace(',', '.'));\n  } else if (line.includes('MaÄŸaza:') && currentProduct) {\n    currentProduct.source = line.replace('MaÄŸaza:', '').trim();\n  }\n});\nif (currentProduct) products.push(currentProduct);\n\n// Add 10% margin\nproducts = products.map(p => ({...p, originalPrice: p.price, price: Math.round(p.price * 1.10 * 100) / 100}));\n\nlet response = `ðŸŒ TÃ¼rkiye PazarÄ± AraÅŸtÄ±rma\\nâ”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\\n\\n`;\nif (products.length > 0) {\n  products.forEach((p, idx) => {\n    response += `${idx + 1}ï¸âƒ£ ${p.name}\\n   ðŸ’° ${p.price.toLocaleString('tr-TR')} â‚º (%10 kar dahil)\\n   ðŸª ${p.source}\\n\\n`;\n  });\n} else {\n  const estimate = 200;\n  const final = Math.round(estimate * 1.10);\n  response += `ðŸ“Š Tahmini: ${final} â‚º\\n\\n`;\n  products = [{name: queryData.productQuery, price: final, source: 'Tahmin'}];\n}\n\nresponse += `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\\nðŸ›’ SipariÅŸ: \"ilk Ã¼rÃ¼nÃ¼ sipariÅŸ ver\"`;\n\nreturn {from: queryData.phoneNumber, fromFormatted: queryData.fromFormatted, response: response, products: products};"
+      },
+      "id": "fde36dc4-33cf-4b34-a261-ed5b419b296d",
+      "name": "Parse & Add 10% Margin",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ORDER HANDLER\nconst data = $input.item.json;\nconst message = data.messageText.toLowerCase();\n\n// Parse product index\nlet productIndex = 0;\nif (message.includes('ilk') || message.includes('1.')) productIndex = 0;\nelse if (message.includes('ikinci') || message.includes('2.')) productIndex = 1;\n\n// Parse quantity\nlet quantity = 1;\nconst qtyMatch = message.match(/(\\d+)\\s*adet/);\nif (qtyMatch) quantity = parseInt(qtyMatch[1]);\n\nreturn {...data, orderProductIndex: productIndex, orderQuantity: quantity};"
+      },
+      "id": "573a1ac3-86cc-4957-89d1-8939ce0c474c",
+      "name": "Order Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// CREATE MOCK STRIPE PAYMENT LINK\nconst orderData = $input.item.json;\nconst mockLink = `https://buy.stripe.com/test_MOCK_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;\n\n// Assuming previous search stored products in conversation (simplified here)\nconst product = {name: 'Ã–rnek ÃœrÃ¼n', price: 250};\nconst total = product.price * orderData.orderQuantity;\n\nlet response = `âœ… SÄ°PARÄ°Åž OLUÅžTURULDU\\nâ”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\\n\\n`;\nresponse += `ðŸ“¦ ${product.name}\\n   Adet: ${orderData.orderQuantity}\\n   Toplam: ${total.toLocaleString('tr-TR')} â‚º\\n\\n`;\nresponse += `ðŸ’³ Ã–DEME\\n${mockLink}\\n\\nâš ï¸ Ã–rnek link (Stripe API key eklenince gerÃ§ek olacak)`;\n\nreturn {from: orderData.phoneNumber, fromFormatted: orderData.fromFormatted, response: response, paymentLink: mockLink, totalPrice: total};"
+      },
+      "id": "d0caf348-831f-4e9d-9f86-6f70f1706111",
+      "name": "Create Payment Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1296,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// IMAGE ANALYSIS HANDLER - Prepare for MCP Vision\nconst data = $input.item.json;\n\n// Build context for vision\nlet context = `Sen Tamirhanem'in otomotiv uzmanÄ±sÄ±n.\\n\\n`;\n\nif (data.hasVehicle) {\n  context += `ARAÃ‡: ${data.vehicle.brand} ${data.vehicle.model} (${data.vehicle.year})\\n`;\n  context += `KM: ${data.vehicle.mileage.toLocaleString('tr-TR')}\\n\\n`;\n}\n\nif (data.hasFaults) {\n  context += `GEÃ‡MÄ°Åž ARIZALAR:\\n`;\n  data.faults.slice(0, 3).forEach(f => context += `- ${f.fault}\\n`);\n  context += `\\n`;\n}\n\ncontext += `GÃ–REV: GÃ¶rseldeki arÄ±zayÄ± analiz et:\\nðŸ”´ KRÄ°TÄ°K (Fren/Motor)\\nðŸŸ  YÃœKSEK (Elektrik)\\nðŸŸ¢ DÃœÅžÃœK (Kozmetik)`;\n\nreturn {...data, visionContext: context, imageUrl: data.media[0]?.url || data.media[0]?.base64};"
+      },
+      "id": "12624e29-1e61-4df9-bb9e-762b7cffab11",
+      "name": "Image Analysis Handler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.0.250:7080/mcp",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"task\": \"vision_analysis\",\n  \"context\": \"{{$json.visionContext}}\",\n  \"imageUrl\": \"{{$json.imageUrl}}\",\n  \"userMessage\": \"{{$json.messageText}}\"\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "5799f990-bb75-4aa3-ab89-06845e7ae895",
+      "name": "MCP Vision Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1296,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// PARSE VISION RESPONSE\nconst visionResponse = $input.item.json;\nconst contextData = $items('Image Analysis Handler')[0].json;\n\nconst analysisText = visionResponse.response || visionResponse.text || '';\nconst isCritical = analysisText.includes('ðŸ”´');\nconst isHigh = analysisText.includes('ðŸŸ ');\n\nlet shouldSaveFault = isCritical || isHigh;\nlet shouldCreateAppointment = isCritical;\n\nreturn {\n  from: contextData.phoneNumber,\n  fromFormatted: contextData.fromFormatted,\n  response: analysisText,\n  shouldSaveFault: shouldSaveFault,\n  shouldCreateAppointment: shouldCreateAppointment,\n  faultDescription: analysisText.substring(0, 200),\n  userId: contextData.userId,\n  vehicleId: contextData.vehicle?.id\n};"
+      },
+      "id": "9c82f8c0-9d44-4ff8-a0b6-79ca287d02b9",
+      "name": "Parse Vision Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "leftValue": "={{$json.shouldSaveFault}}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "29746ed6-aa4a-4e1c-a783-9fd34a22342a",
+      "name": "Should Save Fault?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tamirhanem.net/api/fault-records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"data\": {\n    \"fault\": \"{{$json.faultDescription}}\",\n    \"faultinfo\": \"MCP Vision AI tarafÄ±ndan {{new Date().toLocaleString('tr-TR')}} tarihinde tespit edildi\",\n    \"is_complate\": false,\n    \"users_permissions_user\": {{$json.userId}}\n  }\n}",
+        "options": {}
+      },
+      "id": "a5a3acb7-9bae-43e5-bffd-210ca71fc620",
+      "name": "Save Fault Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1904,
+        512
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "leftValue": "={{$json.shouldCreateAppointment}}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e185d8cd-c133-40a0-9554-cfe6c42b6b77",
+      "name": "Should Create Appointment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tamirhanem.net/api/appointments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer 20b6ea9610f0c89973b1ae043542a601fece171220ba7743f491d71015cc4237d1d09249a5acd6b1b4b379abf6d55ec956d2504bd7cb417d9bb3ed88728a1d42"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"data\": {\n    \"status\": \"Beklemede\",\n    \"preferredDateTime\": \"{{new Date(Date.now() + 3*24*60*60*1000).toISOString()}}\",\n    \"faultDescription\": \"{{$json.faultDescription}}\",\n    \"note\": \"#AUTO - MCP Vision AI (Beklemede)\",\n    \"isUrgent\": true,\n    \"user\": {{$json.userId}},\n    \"service\": 2,\n    \"category\": 3125,\n    \"vehicle\": {{$json.vehicleId || 'null'}}\n  }\n}",
+        "options": {}
+      },
+      "id": "ef1e14df-c105-40ba-acd3-2c449d84d20c",
+      "name": "Create Appointment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1904,
+        704
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "QUq73xCcpgzADInq",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:7080/api/chat",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4f91a7a7-1535-46fc-b924-496377fb85b8",
+      "name": "MCP General Chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1104,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// PARSE MCP GENERAL RESPONSE - FIXED\nconst mcpResponse = $input.item.json;\n\n// DEBUG: Log MCP response\nconsole.log('MCP RESPONSE:', JSON.stringify(mcpResponse, null, 2));\n\n// Try to get context from Prepare MCP Request\nlet contextData = {};\ntry {\n  contextData = $items('Prepare MCP Request')[0].json;\n} catch (e) {\n  console.log('Could not get Prepare MCP Request data, using MCP response directly');\n  contextData = mcpResponse;\n}\n\n// Extract response text\nlet responseText = mcpResponse.response || mcpResponse.message || mcpResponse.text || 'Üzgünüm, yanıt veremiyorum.';\n\n// DEBUG: Log response text\nconsole.log('RESPONSE TEXT:', responseText);\n\n// Check for actions\nlet shouldSaveFault = mcpResponse.actions?.saveFault || false;\nlet shouldCreateAppointment = mcpResponse.actions?.createAppointment || false;\n\n// Get phone info from context or MCP response\nconst phoneNumber = contextData.phoneNumber || contextData.phone || mcpResponse.phone || '';\nconst fromFormatted = contextData.fromFormatted || (phoneNumber ? phoneNumber + '@s.whatsapp.net' : '');\n\nconst result = {\n  from: phoneNumber,\n  fromFormatted: fromFormatted,\n  response: responseText,\n  shouldSaveFault: shouldSaveFault,\n  shouldCreateAppointment: shouldCreateAppointment,\n  faultDetails: mcpResponse.actions?.faultDetails,\n  appointmentDetails: mcpResponse.actions?.appointmentDetails,\n  userId: contextData.userId || contextData.user?.id,\n  vehicleId: contextData.vehicleId || contextData.vehicle?.id\n};\n\n// DEBUG: Log final result\nconsole.log('FINAL RESULT:', JSON.stringify(result, null, 2));\n\nreturn result;"
+      },
+      "id": "fd5a788b-4be9-454d-9689-991bd4b47a24",
+      "name": "Parse MCP General Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1296,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.0.250:3080/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{$json.fromFormatted || $json.from + '@s.whatsapp.net'}}\",\n  \"message\": \"{{$json.response || 'Test mesajı - yanıt yok'}}\"\n}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "bbfb5374-cb72-4599-8106-c2812d65867a",
+      "name": "Send WhatsApp Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        2096,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ JSON.stringify({success: true, message: 'Processed'}) }}",
+        "options": {}
+      },
+      "id": "ed8fce31-2ca6-4975-8766-1fee470e1df8",
+      "name": "Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// MERGE ALL BRANCH ITEMS INTO SINGLE JSON OBJECT\nconst items = $input.all();\n\nlet final = {};\n\nfor (const item of items) {\n  Object.assign(final, item.json);\n}\n\n// MCP'nin istediÄŸi alan isimleriyle gÃ¶nder!\nreturn [\n  {\n    json: {\n      phone: final.phone || final.phoneNumber || null,\n      message: final.message || final.messageText || null,\n\n      user: final.user || null,\n      vehicle: final.vehicle || null,\n      appointments: final.appointments || [],\n      faults: final.faults || [],\n      cart: final.cart || [],\n      favorites: final.favorites || [],\n\n      hasUser: final.hasUser || false,\n      hasVehicle: final.hasVehicle || false,\n      hasAppointments: final.hasAppointments || false,\n\n      messageType: final.messageType || \"text\",\n      timestamp: final.timestamp || new Date().toISOString(),\n\n      media: final.media || [],\n      location: final.location || null\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        832
+      ],
+      "id": "979358c6-cc08-4e56-b67e-9def89af220c",
+      "name": "Prepare MCP Request"
+    }
+  ],
+  "pinData": {
+    "WhatsApp Webhook": [
+      {
+        "json": {
+          "headers": {
+            "accept": "application/json, text/plain, */*",
+            "content-type": "application/json",
+            "user-agent": "axios/1.12.2",
+            "content-length": "64",
+            "accept-encoding": "gzip, compress, deflate, br",
+            "host": "192.168.0.250:5678",
+            "connection": "keep-alive"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "body": {
+              "from": "905494521660@s.whatsapp.net",
+              "text": "merhaba"
+            }
+          },
+          "webhookUrl": "http://192.168.0.250:5678/webhook/tamirhanem",
+          "executionMode": "production"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Baileys Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Baileys Format": {
+      "main": [
+        [
+          {
+            "node": "Fetch User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch User": {
+      "main": [
+        [
+          {
+            "node": "Fetch Vehicle",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Appointments",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Faults",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Cart",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Favorites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Vehicle": {
+      "main": [
+        [
+          {
+            "node": "Merge Full Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Appointments": {
+      "main": [
+        [
+          {
+            "node": "Merge Full Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Faults": {
+      "main": [
+        [
+          {
+            "node": "Merge Full Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Cart": {
+      "main": [
+        [
+          {
+            "node": "Merge Full Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Favorites": {
+      "main": [
+        [
+          {
+            "node": "Merge Full Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Full Context": {
+      "main": [
+        [
+          {
+            "node": "Intent Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent Router": {
+      "main": [
+        [
+          {
+            "node": "Product Search Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Order Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Image Analysis Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare MCP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Product Search Handler": {
+      "main": [
+        [
+          {
+            "node": "Search Strapi Products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Strapi Products": {
+      "main": [
+        [
+          {
+            "node": "Product Found in Strapi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Product Found in Strapi?": {
+      "main": [
+        [
+          {
+            "node": "Format Strapi Products",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Market Research (MCP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Strapi Products": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Market Research (MCP)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Add 10% Margin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Add 10% Margin": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Handler": {
+      "main": [
+        [
+          {
+            "node": "Create Payment Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Payment Link": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Analysis Handler": {
+      "main": [
+        [
+          {
+            "node": "MCP Vision Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP Vision Analysis": {
+      "main": [
+        [
+          {
+            "node": "Parse Vision Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vision Response": {
+      "main": [
+        [
+          {
+            "node": "Should Save Fault?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Should Create Appointment?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send WhatsApp Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Save Fault?": {
+      "main": [
+        [
+          {
+            "node": "Save Fault Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Create Appointment?": {
+      "main": [
+        [
+          {
+            "node": "Create Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP General Chat": {
+      "main": [
+        [
+          {
+            "node": "Parse MCP General Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse MCP General Response": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp Response": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare MCP Request": {
+      "main": [
+        [
+          {
+            "node": "MCP General Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "49a3ad28-564d-4155-9f94-5a37c3b10519",
+  "meta": {
+    "instanceId": "9aa9eef028f5eebf52b22545487f64d66127b5e286d16d6f7cf092b7e9d6f37a"
+  },
+  "id": "KhCdy8zxeWbIeX91",
+  "tags": []
+}
